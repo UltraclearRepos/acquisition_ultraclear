@@ -111,6 +111,7 @@ All configuration is stored in one `setup.json` file:
   "usg_dll_path": "C:\\path\\to\\usgfw2wrapper.dll",
   "psmove_dll_path": "C:\\path\\to\\PSMoveClient_CAPI.dll",
   "imu_port": "COM11",
+  "detector_port": "COM4",
   "raspberry_pi": {
     "host": "raspberrypi.local",
     "port": 22,
@@ -133,6 +134,7 @@ of unused devices can be omitted:
 | `usg_dll_path` | `USG Scanner` checkbox |
 | `psmove_dll_path` | `PSMove Tracker` checkbox |
 | `imu_port` | `IMU Tracker` checkbox |
+| `detector_port` | `Detector` checkbox |
 | `raspberry_pi`, `remote_dir` | `Raspberry Pi MEMS microphone` checkbox |
 | `grid_config` | `Grid (from file)` automation mode |
 | `materials`, `needleTypes`, `sensorVersions` | options of the `Material`, `Needle type`, and `Sensor version` selects |
