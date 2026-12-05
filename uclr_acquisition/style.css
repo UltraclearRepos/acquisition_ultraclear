@@ -39,6 +39,29 @@ body {
     grid-column: 2;
 }
 
+#detectorControls {
+    grid-column: 5 / span 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+#detectorControls input {
+    width: 60px;
+    margin: 0;
+}
+
+#detectorControls label {
+    margin: 0;
+}
+
+#detectorResult {
+    color: #333;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 #iterationCounter {
     grid-column: 10;
     justify-self: end;

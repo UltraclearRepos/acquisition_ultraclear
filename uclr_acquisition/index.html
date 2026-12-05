@@ -17,6 +17,13 @@
                 <button id="toggleUsgBtn" class="small-btn">Start USG preview</button>
             </div>
             <button id="deleteRecording">Delete Last Recording</button>
+            <div id="detectorControls">
+                <button id="detectorMeasure" disabled>Detector measure</button>
+                <input type="number" id="detectorDuration" value="3" min="0.5" max="600" step="0.5"
+                       title="Detector measurement duration [s]" />
+                <label for="detectorDuration">s</label>
+                <span id="detectorResult"></span>
+            </div>
             <div id="iterationCounter">Iteration: -</div>
         </div>
 
@@ -49,6 +56,11 @@
                                 <input type="checkbox" id="deviceMEMS" />
                                 <label for="deviceMEMS">Raspberry Pi MEMS microphone</label>
                                 <span id="deviceMEMSStatus" class="device-status"></span>
+                            </div>
+                            <div class="device-row">
+                                <input type="checkbox" id="deviceDetector" />
+                                <label for="deviceDetector">Gamma detector</label>
+                                <span id="deviceDetectorStatus" class="device-status"></span>
                             </div>
                             <div class="device-row device-option-row">
                                 <label for="memsChannels">MEMS recorded channels</label>

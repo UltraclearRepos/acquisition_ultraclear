@@ -94,6 +94,13 @@ const deviceUSGStatus = document.getElementById("deviceUSGStatus");
 const trackerIMUStatus = document.getElementById("trackerIMUStatus");
 const trackerPSMoveStatus = document.getElementById("trackerPSMoveStatus");
 const deviceMEMSStatus = document.getElementById("deviceMEMSStatus");
+const deviceDetector = document.getElementById("deviceDetector");
+const deviceDetectorStatus = document.getElementById("deviceDetectorStatus");
+const detectorDurationEl = document.getElementById("detectorDuration");
+const detectorMeasureBt = document.getElementById("detectorMeasure");
+const detectorResultEl = document.getElementById("detectorResult");
+let isRecording = false;
+let isDetectorMeasuring = false;
 const memsChannelsEl = document.getElementById("memsChannels");
 const usgStream = document.getElementById("usgStream");
 
@@ -638,7 +645,76 @@ function log(message) {
 	console.log(message)
 }
 
+function updateDetectorButton() {
+	detectorMeasureBt.disabled = !(isRecording && deviceDetector.checked) || isDetectorMeasuring;
+	deviceDetector.disabled = isRecording;
+}
+
+function startDetectorMeasurement() {
+	const duration = parseFloat(detectorDurationEl.value);
+	if (!(duration >= 0.5 && duration <= 600)) {
+		return alert("Detector measurement must last 0.5-600 s");
+	}
+	isDetectorMeasuring = true;
+	updateDetectorButton();
+	detectorResultEl.textContent = `Measuring ${duration} s...`;
+
+	fetch("/detector-measure", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ duration: duration })
+	})
+		.then(async response => {
+			const data = await response.json();
+			if (!response.ok || data.status === "error") {
+				throw new Error(data.message || "Detector measurement failed");
+			}
+			detectorResultEl.textContent = `Counts [${data.counts.join(", ")}] in ${data.window_s} s` +
+				(data.status === "incomplete" ? " (detector did not finish)" : "");
+		})
+		.catch(error => {
+			console.error("Error in detector measurement:", error);
+			detectorResultEl.textContent = "";
+			alert("Error in detector measurement: " + error.message);
+		})
+		.finally(() => {
+			isDetectorMeasuring = false;
+			updateDetectorButton();
+		});
+}
+
+function handleDetectorToggle() {
+	const enable = deviceDetector.checked;
+	deviceDetector.disabled = true;
+	updateDeviceStatus(deviceDetectorStatus, "loading");
+
+	fetch("/device-detector-toggle", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ enable: enable })
+	})
+		.then(async response => {
+			const data = await response.json();
+			if (!response.ok || data.status !== "ok") {
+				throw new Error(data.message || "Could not toggle the gamma detector");
+			}
+			updateDeviceStatus(deviceDetectorStatus, data.state);
+		})
+		.catch(error => {
+			console.error("Error toggling gamma detector:", error);
+			deviceDetector.checked = !enable;
+			updateDeviceStatus(deviceDetectorStatus, "error");
+			alert("Error toggling gamma detector: " + error.message);
+		})
+		.finally(() => {
+			deviceDetector.disabled = false;
+			updateDetectorButton();
+		});
+}
+
 function toggleButtons(automation_running) {
+	isRecording = automation_running;
+	updateDetectorButton();
 	startAutomationBt.disabled = automation_running;
 	stopAutomationBt.disabled = !automation_running;
 	startRecordingBt.disabled = automation_running;
@@ -1191,6 +1267,11 @@ function handleMemsChannelsChange() {
 				trackerPSMove.checked = data.tracker_psmove.enabled;
 				updateDeviceStatus(trackerPSMoveStatus, data.tracker_psmove.enabled ? (data.tracker_psmove.initialized ? 'on' : 'error') : 'off');
 			}
+			if (data.detector) {
+				deviceDetector.checked = data.detector.enabled;
+				updateDeviceStatus(deviceDetectorStatus, data.detector.enabled ? (data.detector.initialized ? 'on' : 'error') : 'off');
+				updateDetectorButton();
+			}
 			if (data.mems) {
 				deviceMEMS.checked = data.mems.enabled;
 				updateDeviceStatus(deviceMEMSStatus, data.mems.enabled ? (data.mems.initialized ? 'on' : 'error') : 'off');
@@ -1235,6 +1316,8 @@ deviceUSG.addEventListener("change", () => handleUsgToggle(deviceUSG, deviceUSGS
 trackerIMU.addEventListener("change", () => handleTrackerToggle("imu", trackerIMU, trackerIMUStatus));
 trackerPSMove.addEventListener("change", () => handleTrackerToggle("psmove", trackerPSMove, trackerPSMoveStatus));
 deviceMEMS.addEventListener("change", handleMemsToggle);
+deviceDetector.addEventListener("change", handleDetectorToggle);
+detectorMeasureBt.addEventListener("click", startDetectorMeasurement);
 memsChannelsEl.addEventListener("change", handleMemsChannelsChange);
 
 
