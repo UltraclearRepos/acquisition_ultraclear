@@ -13,7 +13,10 @@ from uclr_acquisition.experiment import (
     safe_run_grid_automation,
 )
 from uclr_acquisition.grid_config import load_grid_config
-from .record import start_recording, stop_recording, delete_last_recording, notify_camera_upload_complete
+from .record import (
+    start_recording, stop_recording, delete_last_recording, notify_camera_upload_complete,
+    detector_measurement,
+)
 from .utils import build_filename, get_local_ip_address
 import threading
 import math
@@ -26,6 +29,7 @@ from uclr_acquisition import sensors, trackers
 from uclr_acquisition.config import config
 from uclr_acquisition.sensors.usg import USGScanner
 from uclr_acquisition.sensors.mems import MEMSMicrophone
+from uclr_acquisition.sensors.gamma_detector import GammaDetector
 from uclr_acquisition.trackers.imu import IMUTracker
 from uclr_acquisition.trackers.psmove import PSMoveTracker
 from uclr_acquisition.runtime_config import runtime_config
@@ -263,6 +267,51 @@ def device_mems_toggle():
     runtime_config.set_value('mems_enabled', False)
     return jsonify({"status": "ok", "state": "off"})
 
+@app.route('/device-detector-toggle', methods=['POST'])
+def device_detector_toggle():
+    print("Received device-detector-toggle/POST request")
+    enable = bool((request.get_json(silent=True) or {}).get("enable"))
+
+    if enable:
+        if sensors.gamma_detector is None or not sensors.gamma_detector.is_connected:
+            try:
+                sensors.gamma_detector = GammaDetector(config["detector_port"])
+                sensors.gamma_detector.connect()
+            except Exception as exc:
+                print(f"Failed to connect the gamma detector: {exc}")
+                sensors.gamma_detector = None
+                runtime_config.set_value('detector_enabled', False)
+                return jsonify({"status": "error", "message": str(exc)}), 500
+        runtime_config.set_value('detector_enabled', True)
+        return jsonify({"status": "ok", "state": "on"})
+
+    if sensors.gamma_detector is not None:
+        if sensors.gamma_detector.is_measuring:
+            return jsonify({
+                "status": "error",
+                "message": "Cannot disconnect the gamma detector during a measurement.",
+            }), 409
+        sensors.gamma_detector.disconnect()
+        sensors.gamma_detector = None
+    runtime_config.set_value('detector_enabled', False)
+    return jsonify({"status": "ok", "state": "off"})
+
+@app.route('/detector-measure', methods=['POST'])
+def detector_measure():
+    """One gamma detector measurement; answers when it is over, with the counts."""
+    print("Received detector-measure/POST request")
+    try:
+        duration_s = float((request.get_json(silent=True) or {}).get("duration", 3.0))
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "Invalid measurement duration."}), 400
+    if not 0.5 <= duration_s <= 600:
+        return jsonify({"status": "error", "message": "Measurement duration must be 0.5-600 s."}), 400
+
+    result, message = detector_measurement(duration_s)
+    if result is None:
+        return jsonify({"status": "error", "message": message}), 409
+    return jsonify(result)
+
 @app.route('/mems-channels', methods=['POST'])
 def mems_channels():
     """Select 1 (left only) or 2 recorded MEMS channels."""
@@ -301,6 +350,11 @@ def device_status():
             "initialized": bool(sensors.mems_microphone and sensors.mems_microphone.is_connected
             ),
             "channels": runtime_config['mems_channels'],
+        },
+        "detector": {
+            "enabled": runtime_config['detector_enabled'],
+            "initialized": bool(sensors.gamma_detector and sensors.gamma_detector.is_connected),
+            "measuring": bool(sensors.gamma_detector and sensors.gamma_detector.is_measuring),
         }
     }
     return jsonify(status)
@@ -583,6 +637,8 @@ def main():
             if sensors.mems_microphone.is_recording:
                 sensors.mems_microphone.kill_recording()
             sensors.mems_microphone.disconnect()
+        if sensors.gamma_detector:
+            sensors.gamma_detector.disconnect()
         os._exit(0)
 
 if __name__ == '__main__':

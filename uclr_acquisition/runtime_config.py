@@ -4,6 +4,7 @@ class RuntimeConfig:
         'active_trackers': [],
         'mems_enabled': False,
         'mems_channels': 2,
+        'detector_enabled': False,
     }
 
     def __init__(self):

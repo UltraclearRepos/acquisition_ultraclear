@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Gamma detector (Teensy, `detector_port` in setup.json): "Detector measure" button during a recording runs one
+  measurement of the chosen duration and saves its counts with a PC timestamp to `gamma_detector/<recording>/<timestamp>.csv`
+
 ## [1.1.1] - 2026-11-23
 ### Added
 - MEMS recorded channels selection: 2 channels (stereo) or 1 channel (left only)

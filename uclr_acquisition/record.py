@@ -4,6 +4,7 @@ from uclr_acquisition.runtime_config import runtime_config
 from uclr_acquisition.sound import play_chirp_signal
 import time
 import os
+import shutil
 import threading
 
 filename_prefix = None
@@ -32,6 +33,10 @@ def start_recording(output_filename_prefix, socketio_instance):
     if runtime_config['mems_enabled']:
         if not sensors.mems_microphone or not sensors.mems_microphone.is_connected:
             unavailable.append("Raspberry Pi MEMS microphone")
+
+    if runtime_config['detector_enabled']:
+        if not sensors.gamma_detector or not sensors.gamma_detector.is_connected:
+            unavailable.append("Gamma detector")
 
     if unavailable:
         msg = ", ".join(unavailable) + " enabled but not initialized/connected"
@@ -85,6 +90,11 @@ def stop_recording(socketio_instance):
     global filename_prefix
 
     recording_id = filename_prefix
+
+    if sensors.gamma_detector and sensors.gamma_detector.is_measuring:
+        print("Waiting for the detector measurement to finish...")
+        with sensors.gamma_detector.busy:
+            pass
 
     socketio_instance.emit("record", {
         "action": "stop",
@@ -163,6 +173,19 @@ def kill_recording(socketio_instance):
     filename_prefix = None
 
 
+def detector_measurement(duration_s):
+    """One gamma detector measurement during the current recording (blocks for duration_s).
+    Returns (result dict or None, error message or None)."""
+    if filename_prefix is None:
+        return None, "Detector measurements are taken during a recording."
+    if not runtime_config['detector_enabled'] or not sensors.gamma_detector or not sensors.gamma_detector.is_connected:
+        return None, "Gamma detector is not enabled/connected."
+    try:
+        return sensors.gamma_detector.measure(filename_prefix, duration_s), None
+    except RuntimeError as exc:
+        return None, str(exc)
+
+
 def prepare_camera_upload_wait(recording_id):
     global camera_upload_success
     global camera_upload_message
@@ -218,7 +241,7 @@ def delete_last_recording():
     audio_folder = AUDIO_RAW_DIR
     for f in [
             cam1_folder, cam2_folder, 'usg', 'usg_timestamps',
-            'video_timestamps', 'dobot', 'imu', 'psmove', audio_folder]:
+            'video_timestamps', 'dobot', 'imu', 'psmove', audio_folder, 'gamma_detector']:
         scan_folder(f)
 
     if not all_files:
@@ -230,7 +253,10 @@ def delete_last_recording():
     deleted_folders = set()
     for folder, file_path in files_to_delete:
         try:
-            os.remove(file_path)
+            if os.path.isdir(file_path):  # gamma_detector/<recording>/
+                shutil.rmtree(file_path)
+            else:
+                os.remove(file_path)
             deleted_folders.add(folder)
         except OSError:
             pass
@@ -246,11 +272,12 @@ def delete_last_recording():
         'imu': 'IMU',
         'psmove': 'PSMove',
         audio_folder: 'MEMSAudio',
+        'gamma_detector': 'GammaDetector',
     }
     
     for f in [
             cam1_folder, cam2_folder, 'usg', 'video_timestamps',
-            'usg_timestamps', 'dobot', 'imu', 'psmove', audio_folder]:
+            'usg_timestamps', 'dobot', 'imu', 'psmove', audio_folder, 'gamma_detector']:
         if f in deleted_folders:
             parts.append(folder_mapping[f])
             

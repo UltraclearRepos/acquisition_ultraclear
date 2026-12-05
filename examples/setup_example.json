@@ -2,6 +2,7 @@
     "usg_dll_path": "D:\\ncn\\ultraclear\\externalSoftware\\Real-time Imaging for the Research\\usgfw2wrapper_C++_sources\\x64\\Release\\usgfw2wrapper.dll",
     "psmove_dll_path": "D:\\ncn\\ultraclear\\externalSoftware\\PSMove\\PSMoveService\\PSMoveClient_CAPI.dll",
     "imu_port": "COM11",
+    "detector_port": "COM4",
     "raspberry_pi": {
         "host": "ip_address",
         "port": 22,
