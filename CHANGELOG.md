@@ -3,10 +3,11 @@
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0]
 ### Added
-- Gamma detector (Teensy, `detector_port` in setup.json): "Detector measure" button during a recording runs one
-  measurement of the chosen duration and saves its counts with a PC timestamp to `gamma_detector/<recording>/<timestamp>.csv`
+- Gamma detector (Teensy, `detector_port` in setup.json): "Detector measure" during a recording starts counting
+  without a break until "Stop detector" (or the end of the recording); every window of the chosen length is one
+  measurement, saved with a PC timestamp (end of the window) to `gamma_detector/<recording>/<timestamp>.csv`
 
 ## [1.1.1] - 2026-11-23
 ### Added

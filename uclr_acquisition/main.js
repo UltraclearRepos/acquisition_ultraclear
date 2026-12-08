@@ -646,42 +646,66 @@ function log(message) {
 }
 
 function updateDetectorButton() {
-	detectorMeasureBt.disabled = !(isRecording && deviceDetector.checked) || isDetectorMeasuring;
+	if (!isRecording) isDetectorMeasuring = false;  // the server stops the detector with the recording
+	detectorMeasureBt.textContent = isDetectorMeasuring ? "Stop detector" : "Detector measure";
+	detectorMeasureBt.classList.toggle("measuring", isDetectorMeasuring);
+	detectorMeasureBt.disabled = !(isRecording && deviceDetector.checked);
+	detectorDurationEl.disabled = isDetectorMeasuring;
 	deviceDetector.disabled = isRecording;
 }
 
-function startDetectorMeasurement() {
-	const duration = parseFloat(detectorDurationEl.value);
-	if (!(duration >= 0.5 && duration <= 600)) {
-		return alert("Detector measurement must last 0.5-600 s");
+// Detector measure: the detector counts without a break, one measurement per window, until Stop detector.
+function toggleDetectorMeasuring() {
+	if (isDetectorMeasuring) {
+		detectorMeasureBt.disabled = true;
+		fetch("/detector-stop", { method: "POST" })
+			.catch(error => console.error("Error stopping the detector:", error))
+			.finally(() => {
+				isDetectorMeasuring = false;
+				updateDetectorButton();
+			});
+		return;
 	}
-	isDetectorMeasuring = true;
-	updateDetectorButton();
-	detectorResultEl.textContent = `Measuring ${duration} s...`;
-
-	fetch("/detector-measure", {
+	const windowS = parseFloat(detectorDurationEl.value);
+	if (!(windowS >= 0.5 && windowS <= 600)) {
+		return alert("Detector window must be 0.5-600 s");
+	}
+	detectorMeasureBt.disabled = true;
+	fetch("/detector-start", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ duration: duration })
+		body: JSON.stringify({ window: windowS })
 	})
 		.then(async response => {
 			const data = await response.json();
 			if (!response.ok || data.status === "error") {
 				throw new Error(data.message || "Detector measurement failed");
 			}
-			detectorResultEl.textContent = `Counts [${data.counts.join(", ")}] in ${data.window_s} s` +
-				(data.status === "incomplete" ? " (detector did not finish)" : "");
+			isDetectorMeasuring = true;
+			detectorResultEl.textContent = `Measuring, one result every ${windowS} s...`;
 		})
 		.catch(error => {
-			console.error("Error in detector measurement:", error);
-			detectorResultEl.textContent = "";
+			console.error("Error starting the detector:", error);
 			alert("Error in detector measurement: " + error.message);
 		})
-		.finally(() => {
-			isDetectorMeasuring = false;
-			updateDetectorButton();
-		});
+		.finally(updateDetectorButton);
 }
+
+socket.on("detector-measurement", (msg) => {
+	const time = new Date(msg.timestamp * 1000).toLocaleTimeString();
+	detectorResultEl.textContent = `#${msg.measurements} (${time}): counts [${msg.counts.join(", ")}] in ${msg.window_s} s`;
+});
+
+socket.on("detector-stopped", (msg) => {
+	isDetectorMeasuring = false;
+	updateDetectorButton();
+	if (msg.error) {
+		detectorResultEl.textContent = `Stopped after ${msg.measurements} measurements: ${msg.error}`;
+		alert("Gamma detector stopped: " + msg.error);
+	} else {
+		detectorResultEl.textContent = `Stopped, ${msg.measurements} measurements saved`;
+	}
+});
 
 function handleDetectorToggle() {
 	const enable = deviceDetector.checked;
@@ -1270,6 +1294,7 @@ function handleMemsChannelsChange() {
 			if (data.detector) {
 				deviceDetector.checked = data.detector.enabled;
 				updateDeviceStatus(deviceDetectorStatus, data.detector.enabled ? (data.detector.initialized ? 'on' : 'error') : 'off');
+				isDetectorMeasuring = Boolean(data.detector.measuring);
 				updateDetectorButton();
 			}
 			if (data.mems) {
@@ -1317,7 +1342,7 @@ trackerIMU.addEventListener("change", () => handleTrackerToggle("imu", trackerIM
 trackerPSMove.addEventListener("change", () => handleTrackerToggle("psmove", trackerPSMove, trackerPSMoveStatus));
 deviceMEMS.addEventListener("change", handleMemsToggle);
 deviceDetector.addEventListener("change", handleDetectorToggle);
-detectorMeasureBt.addEventListener("click", startDetectorMeasurement);
+detectorMeasureBt.addEventListener("click", toggleDetectorMeasuring);
 memsChannelsEl.addEventListener("change", handleMemsChannelsChange);
 
 

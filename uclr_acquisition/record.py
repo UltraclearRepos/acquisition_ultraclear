@@ -91,10 +91,7 @@ def stop_recording(socketio_instance):
 
     recording_id = filename_prefix
 
-    if sensors.gamma_detector and sensors.gamma_detector.is_measuring:
-        print("Waiting for the detector measurement to finish...")
-        with sensors.gamma_detector.busy:
-            pass
+    stop_detector_measuring(socketio_instance)
 
     socketio_instance.emit("record", {
         "action": "stop",
@@ -158,6 +155,7 @@ def stop_recording(socketio_instance):
 
 def kill_recording(socketio_instance):
     global filename_prefix
+    stop_detector_measuring(socketio_instance)
     socketio_instance.emit("record", {
         "action": "stop",
         "shouldUpload": False,
@@ -173,17 +171,35 @@ def kill_recording(socketio_instance):
     filename_prefix = None
 
 
-def detector_measurement(duration_s):
-    """One gamma detector measurement during the current recording (blocks for duration_s).
-    Returns (result dict or None, error message or None)."""
+def start_detector_measuring(window_s, socketio_instance):
+    """The gamma detector counts without a break during the current recording; every window_s
+    one measurement, sent to the page as "detector-measurement". Returns an error message or None."""
     if filename_prefix is None:
-        return None, "Detector measurements are taken during a recording."
-    if not runtime_config['detector_enabled'] or not sensors.gamma_detector or not sensors.gamma_detector.is_connected:
-        return None, "Gamma detector is not enabled/connected."
+        return "Detector measurements are taken during a recording."
+    detector = sensors.gamma_detector
+    if not runtime_config['detector_enabled'] or not detector or not detector.is_connected:
+        return "Gamma detector is not enabled/connected."
+
+    def on_measurement(result):
+        socketio_instance.emit("detector-measurement", {**result, "measurements": detector.measurements})
+
+    def on_error(message):
+        socketio_instance.emit("detector-stopped", {"measurements": detector.measurements, "error": message})
+
     try:
-        return sensors.gamma_detector.measure(filename_prefix, duration_s), None
+        detector.start(filename_prefix, window_s, on_measurement, on_error)
     except RuntimeError as exc:
-        return None, str(exc)
+        return str(exc)
+    return None
+
+
+def stop_detector_measuring(socketio_instance):
+    """Stop the gamma detector (its full windows are saved); tells the page."""
+    if not sensors.gamma_detector:
+        return
+    measurements = sensors.gamma_detector.stop()
+    if measurements is not None:
+        socketio_instance.emit("detector-stopped", {"measurements": measurements, "error": None})
 
 
 def prepare_camera_upload_wait(recording_id):

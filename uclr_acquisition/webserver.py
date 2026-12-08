@@ -15,7 +15,7 @@ from uclr_acquisition.experiment import (
 from uclr_acquisition.grid_config import load_grid_config
 from .record import (
     start_recording, stop_recording, delete_last_recording, notify_camera_upload_complete,
-    detector_measurement,
+    start_detector_measuring, stop_detector_measuring,
 )
 from .utils import build_filename, get_local_ip_address
 import threading
@@ -289,28 +289,35 @@ def device_detector_toggle():
         if sensors.gamma_detector.is_measuring:
             return jsonify({
                 "status": "error",
-                "message": "Cannot disconnect the gamma detector during a measurement.",
+                "message": "Cannot disconnect the gamma detector while it is measuring.",
             }), 409
         sensors.gamma_detector.disconnect()
         sensors.gamma_detector = None
     runtime_config.set_value('detector_enabled', False)
     return jsonify({"status": "ok", "state": "off"})
 
-@app.route('/detector-measure', methods=['POST'])
-def detector_measure():
-    """One gamma detector measurement; answers when it is over, with the counts."""
-    print("Received detector-measure/POST request")
+@app.route('/detector-start', methods=['POST'])
+def detector_start():
+    """The gamma detector counts until /detector-stop (or the end of the recording); every
+    window one measurement, sent as the socket.io event "detector-measurement"."""
+    print("Received detector-start/POST request")
     try:
-        duration_s = float((request.get_json(silent=True) or {}).get("duration", 3.0))
+        window_s = float((request.get_json(silent=True) or {}).get("window", 3.0))
     except (TypeError, ValueError):
-        return jsonify({"status": "error", "message": "Invalid measurement duration."}), 400
-    if not 0.5 <= duration_s <= 600:
-        return jsonify({"status": "error", "message": "Measurement duration must be 0.5-600 s."}), 400
+        return jsonify({"status": "error", "message": "Invalid measurement window."}), 400
+    if not 0.5 <= window_s <= 600:
+        return jsonify({"status": "error", "message": "Measurement window must be 0.5-600 s."}), 400
 
-    result, message = detector_measurement(duration_s)
-    if result is None:
+    message = start_detector_measuring(window_s, socketio)
+    if message is not None:
         return jsonify({"status": "error", "message": message}), 409
-    return jsonify(result)
+    return jsonify({"status": "ok"})
+
+@app.route('/detector-stop', methods=['POST'])
+def detector_stop():
+    print("Received detector-stop/POST request")
+    stop_detector_measuring(socketio)
+    return jsonify({"status": "ok"})
 
 @app.route('/mems-channels', methods=['POST'])
 def mems_channels():
